@@ -36,15 +36,18 @@ function Calculadora() {
   const [vat, setVat] = useState(0.21)
   const [irpf, setIrpf] = useState('21')
   const [withVat, setWithVat] = useState('')
+  const [ericShare, setEricShare] = useState('50')
 
   const r = useMemo(() => splitInvoice({ base: num(base), vat, irpf: num(irpf) / 100 }), [base, vat, irpf])
+  const eShare = Math.min(100, Math.max(0, num(ericShare))) / 100
+  const even = eShare === 0.5
   const stripped = withoutVat(num(withVat))
 
   return (
     <div className="px-8 py-12 max-w-5xl">
       <h1 className="text-2xl font-medium tracking-tight text-ink mb-2">Calculadora</h1>
       <p className="text-sm text-ink-60 mb-10 max-w-xl">
-        Cuánto nos queda de una factura: se quita el IVA, apartamos el IRPF y el resto se reparte a medias, apartando un 10 % de cada mitad. Mismas fórmulas que la hoja de treseiscero.
+        Cuánto nos queda de una factura: se quita el IVA, apartamos el IRPF y el resto se reparte, normalmente a medias. Mismas fórmulas que la hoja de treseiscero.
       </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-8 items-start">
@@ -93,6 +96,26 @@ function Calculadora() {
             </div>
           </label>
 
+          <div>
+            <span className={LABEL}>Reparto</span>
+            <div className="flex items-center gap-2 text-sm text-ink-60">
+              Eric
+              <div className="relative w-20">
+                <input
+                  className={`${FIELD} w-full pr-7 text-right`}
+                  value={ericShare}
+                  inputMode="decimal"
+                  onChange={(e) => setEricShare(e.target.value)}
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-ink-40">%</span>
+              </div>
+              <span>Andoni {pct(1 - eShare)}</span>
+              {!even && (
+                <button onClick={() => setEricShare('50')} className="ml-1 text-xs text-ink-40 hover:text-ink underline underline-offset-2">A medias</button>
+              )}
+            </div>
+          </div>
+
           {/* Quitar el IVA a un importe */}
           <div className="rounded-lg border border-line p-4">
             <span className={LABEL}>Solo tengo el importe con IVA</span>
@@ -124,24 +147,40 @@ function Calculadora() {
           <Row label="Total de la factura" hint={vat ? `Base más ${pct(vat)} de IVA (${eur(r.vatAmount)})` : 'Sin IVA'} value={r.totalWithVat} />
           <Row label="IRPF a apartar" hint={`${pct(num(irpf) / 100)} de la base`} value={-r.irpfAmount} muted />
           <Row label="Lo que nos llevamos" hint="Base menos IRPF" value={r.keep} strong />
-          <Row label="La mitad para cada uno" hint="50 %" value={r.half} />
-          <Row label="10 % de cada mitad" hint="Se aparta de cada mitad" value={-r.reserveAmount} muted />
-          <div className="flex items-baseline justify-between gap-4 px-5 py-5 bg-surface">
-            <span>
-              <span className="block text-sm font-medium text-ink">Neto para cada uno</span>
-              <span className="block text-xs text-ink-40 mt-0.5">Lo que va a la cuenta de Eric y a la de Andoni</span>
-            </span>
-            <span className="text-3xl font-medium tracking-tight tabular-nums text-ink">{eur(r.net)}</span>
+          {even ? (
+            <div className="flex items-baseline justify-between gap-4 px-5 py-5 bg-surface border-b border-line">
+              <span>
+                <span className="block text-sm font-medium text-ink">Para cada uno</span>
+                <span className="block text-xs text-ink-40 mt-0.5">50 % para Eric y 50 % para Andoni</span>
+              </span>
+              <span className="text-3xl font-medium tracking-tight tabular-nums text-ink">{eur(r.half || 0)}</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 divide-x divide-line bg-surface border-b border-line">
+              {[['Eric', eShare], ['Andoni', 1 - eShare]].map(([n, sh]) => (
+                <div key={n as string} className="px-5 py-5">
+                  <span className="block text-sm font-medium text-ink">{n} <span className="text-ink-40 font-normal">{pct(sh as number)}</span></span>
+                  <span className="block mt-1 text-2xl font-medium tracking-tight tabular-nums text-ink">{eur(r.keep * (sh as number) || 0)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Casuísticas de la hoja, solo para saber */}
+          <div className="px-5 pt-4 pb-1">
+            <span className={LABEL}>Otras casuísticas, sobre la mitad</span>
           </div>
+          <Row label="10 % de la mitad" hint="Mitad por 0,1" value={r.reserveAmount} muted />
+          <Row label="La mitad menos ese 10 %" hint="El 40 % de la hoja" value={r.net} muted last />
         </div>
       </div>
     </div>
   )
 }
 
-function Row({ label, hint, value, strong, muted }: { label: string; hint: string; value: number; strong?: boolean; muted?: boolean }) {
+function Row({ label, hint, value, strong, muted, last }: { label: string; hint: string; value: number; strong?: boolean; muted?: boolean; last?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 px-5 py-3.5 border-b border-line">
+    <div className={`flex items-baseline justify-between gap-4 px-5 py-3.5 ${last ? '' : 'border-b border-line'}`}>
       <span>
         <span className={`block text-sm ${strong ? 'font-medium text-ink' : 'text-ink'}`}>{label}</span>
         <span className="block text-xs text-ink-40 mt-0.5">{hint}</span>
