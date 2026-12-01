@@ -5,6 +5,7 @@ import { AuthGuard } from '@/components/layout/AuthGuard'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { splitInvoice, withoutVat } from '@/lib/invoiceSplit'
 import { ArrowDown } from 'lucide-react'
+import { PocketCalculator } from '@/components/ui/PocketCalculator'
 
 const LABEL = 'block mb-1.5 text-[10px] font-medium tracking-[0.16em] uppercase text-ink-40'
 const FIELD = 'h-10 px-3 border border-input rounded-md bg-paper text-sm text-ink placeholder-ink-40 focus:outline-none focus:border-accent focus:ring-[3px] focus:ring-black/[0.06] transition-colors'
@@ -185,6 +186,13 @@ function Calculadora() {
           <Row label="La mitad menos ese 10 %" hint="El 40 % de la hoja" value={r.net} muted last />
         </div>
       </div>
+
+      {/* Calculadora libre */}
+      <section className="mt-12 max-w-[22rem]">
+        <span className={LABEL}>Calculadora</span>
+        <PocketCalculator onUse={(v) => setBase(String(Math.round(v * 100) / 100).replace('.', ','))} />
+        <p className="mt-2 text-xs text-ink-40">Pulsa dentro y también funciona con el teclado.</p>
+      </section>
     </div>
   )
 }
