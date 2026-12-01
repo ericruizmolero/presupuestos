@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AuthGuard } from '@/components/layout/AuthGuard'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { splitInvoice, withoutVat } from '@/lib/invoiceSplit'
@@ -21,6 +21,12 @@ function num(v: string): number {
 const eur = (n: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n)
 const pct = (n: number) => `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(n * 100)} %`
 
+const STORE = 'calculadora-ultimo'
+type Saved = Partial<{ base: string; vat: number; irpf: string; withVat: string; ericShare: string }>
+function readSaved(): Saved {
+  try { return JSON.parse(localStorage.getItem(STORE) || '{}') as Saved } catch { return {} }
+}
+
 export default function CalculadoraPage() {
   return (
     <AuthGuard>
@@ -32,11 +38,16 @@ export default function CalculadoraPage() {
 }
 
 function Calculadora() {
-  const [base, setBase] = useState('')
-  const [vat, setVat] = useState(0.21)
-  const [irpf, setIrpf] = useState('21')
-  const [withVat, setWithVat] = useState('')
-  const [ericShare, setEricShare] = useState('50')
+  // El último cálculo se queda guardado en este navegador (solo se monta en cliente, tras el AuthGuard)
+  const saved = useState(readSaved)[0]
+  const [base, setBase] = useState(saved.base ?? '')
+  const [vat, setVat] = useState(saved.vat ?? 0.21)
+  const [irpf, setIrpf] = useState(saved.irpf ?? '21')
+  const [withVat, setWithVat] = useState(saved.withVat ?? '')
+  const [ericShare, setEricShare] = useState(saved.ericShare ?? '50')
+  useEffect(() => {
+    try { localStorage.setItem(STORE, JSON.stringify({ base, vat, irpf, withVat, ericShare })) } catch {}
+  }, [base, vat, irpf, withVat, ericShare])
 
   const r = useMemo(() => splitInvoice({ base: num(base), vat, irpf: num(irpf) / 100 }), [base, vat, irpf])
   const eShare = Math.min(100, Math.max(0, num(ericShare))) / 100
