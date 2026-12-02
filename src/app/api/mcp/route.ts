@@ -16,6 +16,7 @@ import { QUESTIONNAIRE_TOOLS, QUESTIONNAIRE_TOOL_NAMES, handleQuestionnaireTool,
 import { EMAIL_TOOLS, EMAIL_TOOL_NAMES, handleEmailTool } from '@/lib/mcpEmails'
 import { AUDIT_TOOLS, AUDIT_TOOL_NAMES, handleAuditTool } from '@/lib/mcpAudits'
 import { WEBFLOW_TOOLS, WEBFLOW_TOOL_NAMES, handleWebflowTool } from '@/lib/webflow'
+import { proposeOneOff, createOneOff, type OneOffLine } from '@/lib/oneOffInvoice'
 import { followUpOf, type ProspectTouch } from '@/lib/prospectFollowUp'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getFirestore, FieldValue, type Firestore } from 'firebase-admin/firestore'
@@ -403,6 +404,41 @@ const TOOLS = [
     },
   },
   {
+    name: 'factura_suelta',
+    annotations: { destructiveHint: false },
+    description:
+      'Factura suelta en Holded para un cliente que pide que se le cobre un trabajo concreto (no bolsa de horas): p. ej. "hazme una factura a Equity de 150 € por actualizar el equipo de la web". ' +
+      'Calca la última factura del contacto (IVA, retención, forma de pago, diseño, idioma) y la crea SIEMPRE como BORRADOR (sin número, sin enviar). ' +
+      'Primero llámala SIN confirmado: devuelve la propuesta; enséñasela a Eric tal cual y solo si dice que sí, repite con confirmado=true. ' +
+      'Si el nombre coincide con varios contactos (Equity / Alliance of AI for Equity), devuelve la lista: pregunta cuál y repite con el nombre exacto. Los importes son la BASE sin IVA.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cliente: { type: 'string', description: 'Contacto en Holded (nombre o parte; si es ambiguo, el exacto)' },
+        lineas: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              concepto: { type: 'string', description: 'Título de la línea ("Actualización del equipo en la web")' },
+              detalle: { type: 'string', description: 'Descripción opcional bajo el concepto' },
+              importe: { type: 'number', description: 'Precio unitario SIN IVA, en €' },
+              unidades: { type: 'number', description: 'Por defecto 1' },
+            },
+            required: ['concepto', 'importe'],
+            additionalProperties: false,
+          },
+        },
+        fecha: { type: 'string', description: 'YYYY-MM-DD; por defecto hoy' },
+        iva: { type: 'number', description: 'IVA % solo si hay que cambiar el de su última factura (21 o 0)' },
+        confirmado: { type: 'boolean', description: 'true solo tras el OK explícito de Eric a la propuesta' },
+      },
+      required: ['cliente', 'lineas'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'ver_prospectos',
     annotations: { readOnlyHint: true },
     description: 'Lista la prospección en frío (empresas a las que rediseñar la home a ciegas para ofrecerles el servicio), por etapa y en el orden de prioridad del estudio, con mercado (España/EE. UU.), contacto, motivos, ángulo del rediseño, notas y enlaces. La primera sección, "Prospect agent", son candidatos que propuso Claude y aún no han aceptado Eric o Andoni; los marcados "(revisado, con dudas)" ya los han visto y no los tienen claros (sus dudas, si las escribieron, salen debajo: tenlas en cuenta al buscar candidatos parecidos). En los enviados muestra el seguimiento: cuándo se envió y qué acciones se han hecho después (reenvío, LinkedIn, otro socio…), con fecha. Responde a "¿a quién atacamos?", "¿por cuál empezamos?", "¿qué ha encontrado el agente?", "¿cuánto hace que escribimos a X?". Úsala antes de buscar candidatos nuevos para no repetir empresas.',
@@ -697,6 +733,17 @@ async function callTool(name: string, args: ToolArgs): Promise<{ text: string; i
       return { text: `No creado.\n${formatProposal(proposal)}`, isError: true }
     }
     return { text: `✓ Borrador creado en Holded (sin número, pendiente de aprobar por vosotros)\n${formatProposal(proposal)}\nId: ${created.id}` }
+  }
+
+  if (name === 'factura_suelta') {
+    if (!holdedConfigured()) return { text: 'Holded no está conectado (falta HOLDED_API_KEY).', isError: true }
+    const lineas = (Array.isArray(args.lineas) ? args.lineas : []) as OneOffLine[]
+    const opts = { fecha: typeof args.fecha === 'string' ? args.fecha : undefined, iva: typeof args.iva === 'number' ? args.iva : undefined }
+    if (args.confirmado !== true) {
+      const p = await proposeOneOff(String(args.cliente || ''), lineas, opts)
+      return { text: p.ok ? `PROPUESTA (aún no creada). Enséñasela a Eric y, si dice que sí, repite con confirmado=true:\n${p.text}` : p.text, isError: !p.ok }
+    }
+    return createOneOff(String(args.cliente || ''), lineas, opts)
   }
 
   if (name === 'facturacion') {
