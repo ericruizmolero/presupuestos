@@ -19,7 +19,6 @@ interface Invoice {
   lines: Array<{ name: string; description: string; units: number; price: number }>
 }
 
-const LABEL = 'text-[10px] font-medium tracking-[0.16em] uppercase text-ink-40'
 const eur = (n: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n || 0)
 const day = (iso: string) => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -107,12 +106,6 @@ function Facturas() {
         Los borradores de Holded y las facturas emitidas desde el 2 de diciembre de 2026. Los borradores los prepara Claude desde el conector y se aprueban desde Claude o en Holded; aquí se revisan y se descargan.
       </p>
 
-      {list !== null && list.length > 0 && (
-        <div className="grid grid-cols-2 gap-px rounded-lg border border-line bg-line overflow-hidden mb-6">
-          <Stat label="Borradores" value={String(drafts.length)} sub={drafts.length ? eur(drafts.reduce((s, i) => s + i.total, 0)) : ''} />
-          <Stat label="Emitidas" value={String(issued.length)} sub={issued.length ? eur(issued.reduce((s, i) => s + i.base, 0)) + ' de base' : ''} />
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="inline-flex h-8 rounded-md border border-line bg-paper p-0.5 text-xs">
@@ -177,16 +170,6 @@ function Facturas() {
         </ul>
       )}
       <p className="mt-3 text-xs text-ink-40">Para aprobar un borrador, díselo a Claude («aprueba el borrador de Equity») o hazlo en Holded.</p>
-    </div>
-  )
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="bg-paper px-4 py-3.5">
-      <span className={`${LABEL} block mb-1.5`}>{label}</span>
-      <span className="block text-xl font-medium tracking-tight text-ink tabular-nums">{value}</span>
-      {sub && <span className="block text-xs text-ink-40 mt-0.5 tabular-nums">{sub}</span>}
     </div>
   )
 }
