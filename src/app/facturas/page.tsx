@@ -92,20 +92,17 @@ function Facturas() {
     }
   }
 
-  const pendingTotal = issued.reduce((s, i) => s + i.pending, 0)
-
   return (
     <div className="px-8 py-12 max-w-5xl">
       <h1 className="text-2xl font-medium tracking-tight text-ink mb-2">Facturas</h1>
       <p className="text-sm text-ink-60 mb-8 max-w-xl">
-        Las facturas de Holded de los últimos 12 meses. Los borradores los prepara Claude desde el conector y se aprueban desde Claude o en Holded; aquí se revisan y se descargan.
+        Los borradores de Holded y las facturas emitidas desde el 2 de diciembre de 2026. Los borradores los prepara Claude desde el conector y se aprueban desde Claude o en Holded; aquí se revisan y se descargan.
       </p>
 
       {list !== null && list.length > 0 && (
-        <div className="grid grid-cols-3 gap-px rounded-lg border border-line bg-line overflow-hidden mb-6">
+        <div className="grid grid-cols-2 gap-px rounded-lg border border-line bg-line overflow-hidden mb-6">
           <Stat label="Borradores" value={String(drafts.length)} sub={drafts.length ? eur(drafts.reduce((s, i) => s + i.total, 0)) : ''} />
-          <Stat label="Emitidas" value={String(issued.length)} sub={eur(issued.reduce((s, i) => s + i.base, 0)) + ' de base'} />
-          <Stat label="Pendiente de cobro" value={eur(pendingTotal)} />
+          <Stat label="Emitidas" value={String(issued.length)} sub={issued.length ? eur(issued.reduce((s, i) => s + i.base, 0)) + ' de base' : ''} />
         </div>
       )}
 
@@ -127,7 +124,7 @@ function Facturas() {
         <div className="py-16 flex justify-center"><div className="w-5 h-5 border border-ink border-t-transparent rounded-full animate-spin" /></div>
       ) : !shown.length ? (
         <p className="rounded-lg border border-dashed border-line px-4 py-6 text-sm text-ink-40">
-          {tab === 'borradores' ? 'No hay borradores. Pídele a Claude una factura suelta o las de fin de mes.' : 'Ninguna factura coincide.'}
+          {tab === 'borradores' ? 'No hay borradores. Pídele a Claude una factura suelta o las de fin de mes.' : q ? 'Ninguna factura coincide.' : 'Aún no hay facturas emitidas desde aquí.'}
         </p>
       ) : (
         <ul className="rounded-lg border border-line divide-y divide-line overflow-hidden">
@@ -147,9 +144,6 @@ function Facturas() {
                 <span className="w-28 text-right">
                   <span className="block text-sm font-medium text-ink tabular-nums">{eur(inv.total)}</span>
                   <span className="block text-[11px] text-ink-40 tabular-nums">{eur(inv.base)} base</span>
-                </span>
-                <span className="w-20 text-right text-[11px]">
-                  {!inv.draft && (inv.pending > 0 ? <span className="text-[#B45309]">Pendiente</span> : <span className="text-[#16A34A]">Cobrada</span>)}
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
                   <button onClick={() => pdf(inv, 'ver')} disabled={!!busy} title="Ver PDF" aria-label="Ver PDF" className="p-1.5 rounded-md text-ink-40 hover:text-ink hover:bg-surface-hover disabled:opacity-40">
