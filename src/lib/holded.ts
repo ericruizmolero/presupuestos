@@ -201,3 +201,25 @@ export async function updateInvoice(id: string, body: Record<string, unknown>): 
   if (!res.ok) throw await apiError(res, `actualizar factura ${id}`)
   return (await res.json().catch(() => ({}))) as V2Doc
 }
+
+/** Ficha del contacto (nombre fiscal, CIF, ciudad) para comprobar que es el cliente correcto. Solo lectura */
+export async function getContactInfo(id: string): Promise<{ name?: string; code?: string; city?: string; email?: string } | null> {
+  const pick = (c: Record<string, unknown>) => {
+    const addr = (c.billAddress || c.billing_address || c.address || {}) as Record<string, unknown>
+    return {
+      name: (c.tradeName || c.trade_name || c.name) as string | undefined,
+      code: (c.code || c.vatnumber || c.vat_number || c.tax_id) as string | undefined,
+      city: (addr.city || c.city) as string | undefined,
+      email: c.email as string | undefined,
+    }
+  }
+  try {
+    const r = await fetch(`${BASE}/contacts/${id}`, { headers: authHeaders(), cache: 'no-store' })
+    if (r.ok) return pick((await r.json()) as Record<string, unknown>)
+  } catch {}
+  try {
+    const r = await fetch(`https://api.holded.com/api/invoicing/v1/contacts/${id}`, { headers: { key: holdedKey(), Accept: 'application/json' }, cache: 'no-store' })
+    if (r.ok) return pick((await r.json()) as Record<string, unknown>)
+  } catch {}
+  return null
+}

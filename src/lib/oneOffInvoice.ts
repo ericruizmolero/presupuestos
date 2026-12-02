@@ -3,7 +3,7 @@
  * Se calca la ÚLTIMA factura de ese contacto en Holded (impuestos, retención, cuenta,
  * forma de pago, diseño, idioma) y solo cambian las líneas y la fecha. Siempre BORRADOR.
  */
-import { listAll, getInvoice, createInvoiceDraft, type V2Doc } from './holded'
+import { listAll, getInvoice, createInvoiceDraft, getContactInfo, type V2Doc } from './holded'
 
 export interface OneOffLine { concepto: string; detalle?: string; importe: number; unidades?: number }
 
@@ -101,8 +101,11 @@ export async function proposeOneOff(cliente: string, lineas: OneOffLine[], opts:
   }, true)
   const dupe = recent.find((d) => d.draft && Math.abs(num(d.subtotal ?? d.total) - base) < 0.01)
 
+  const ficha = await getContactInfo(String(tpl.contact_id))
+  const fichaTxt = ficha ? [ficha.name, ficha.code && `CIF ${ficha.code}`, ficha.city, ficha.email].filter(Boolean).join(', ') : 'no se pudo leer la ficha del contacto'
   const text = [
     `Factura suelta para ${tpl.contact_name} (calcada de ${tpl.document_number || 'su última factura'}, ${String(tpl.date).slice(0, 10)})`,
+    `  Contacto en Holded: ${fichaTxt}. Comprueba que es el cliente correcto.`,
     ...items.map((i) => `  ${i.name}${i.description ? ` (${i.description})` : ''}: ${i.units > 1 ? `${i.units} × ${eur(i.price)} = ` : ''}${eur(i.units * i.price)}`),
     `  Base ${eur(base)}, IVA ${ivaPct} % ${eur(ivaAmount)}${retention ? `, retención ${retention} % −${eur(retAmount)}` : ''}, total ${eur(total)}`,
     `  Fecha ${fecha}, idioma ${body.language}`,
