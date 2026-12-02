@@ -8,7 +8,7 @@
  * cuenta de servicio). Las escrituras usan Firebase Admin (bypassa rules).
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { billingSummary, holdedConfigured, recentInvoices, invoicedContacts } from '@/lib/holded'
+import { billingSummary, holdedConfigured, recentInvoices, invoicedContacts, getInvoice, getContactInfo, recentInvoiceList, approveInvoice } from '@/lib/holded'
 import { PROFILES, proposeAll, createDraft, formatProposal, type TimeData } from '@/lib/invoicing'
 import { parseWhen, htmlToText, plainToHtml, isHtml } from '@/components/studio/boardUtils'
 import { QUOTE_TOOLS, QUOTE_TOOL_NAMES, handleQuoteTool } from '@/lib/mcpQuotes'
@@ -439,6 +439,28 @@ const TOOLS = [
     },
   },
   {
+    name: 'ver_borradores',
+    annotations: { readOnlyHint: true },
+    description: 'Solo lectura: facturas en BORRADOR en Holded (las que creó factura_suelta o crear_borrador_factura y aún no se han aprobado), con su id, cliente, CIF, líneas, base, IVA y total. Úsala para enseñarle a Eric un borrador antes de aprobarlo. También se ven y descargan en client.savvia.studio/facturas.',
+    inputSchema: { type: 'object', properties: { cliente: { type: 'string', description: 'Filtra por cliente (parte del nombre)' } }, additionalProperties: false },
+  },
+  {
+    name: 'aprobar_factura',
+    annotations: { destructiveHint: true },
+    description:
+      'Aprueba en Holded un borrador de factura: le pone número y queda EMITIDA (y registrada en Verifactu). IRREVERSIBLE. ' +
+      'Primero llámala SIN confirmado para enseñar el borrador a Eric; solo si Eric dice explícitamente que se apruebe, repite con confirmado=true. No envía la factura por email.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id del borrador (de ver_borradores o de factura_suelta)' },
+        confirmado: { type: 'boolean', description: 'true solo con el OK explícito de Eric a aprobar ESTA factura' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'ver_prospectos',
     annotations: { readOnlyHint: true },
     description: 'Lista la prospección en frío (empresas a las que rediseñar la home a ciegas para ofrecerles el servicio), por etapa y en el orden de prioridad del estudio, con mercado (España/EE. UU.), contacto, motivos, ángulo del rediseño, notas y enlaces. La primera sección, "Prospect agent", son candidatos que propuso Claude y aún no han aceptado Eric o Andoni; los marcados "(revisado, con dudas)" ya los han visto y no los tienen claros (sus dudas, si las escribieron, salen debajo: tenlas en cuenta al buscar candidatos parecidos). En los enviados muestra el seguimiento: cuándo se envió y qué acciones se han hecho después (reenvío, LinkedIn, otro socio…), con fecha. Responde a "¿a quién atacamos?", "¿por cuál empezamos?", "¿qué ha encontrado el agente?", "¿cuánto hace que escribimos a X?". Úsala antes de buscar candidatos nuevos para no repetir empresas.',
@@ -744,6 +766,38 @@ async function callTool(name: string, args: ToolArgs): Promise<{ text: string; i
       return { text: p.ok ? `PROPUESTA (aún no creada). Enséñasela a Eric y, si dice que sí, repite con confirmado=true:\n${p.text}` : p.text, isError: !p.ok }
     }
     return createOneOff(String(args.cliente || ''), lineas, opts)
+  }
+
+  if (name === 'ver_borradores' || name === 'aprobar_factura') {
+    if (!holdedConfigured()) return { text: 'Holded no está conectado (falta HOLDED_API_KEY).', isError: true }
+    const eur = (n: unknown) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(Number(String(n ?? 0).replace(',', '.')) || 0)
+    const describe = async (id: string) => {
+      const d = await getInvoice(id)
+      const ficha = await getContactInfo(String(d.contact_id))
+      const lines = ((d.lines as Array<Record<string, unknown>>) || []).map((l) => `    ${l.name}${l.description ? ` (${l.description})` : ''}: ${l.units} × ${eur(l.price)}`)
+      return { d, text: [
+        `[${d.id}] ${d.draft ? 'BORRADOR' : d.document_number} ${d.contact_name}${ficha?.code ? ` (CIF ${ficha.code})` : ''}, ${String(d.date).slice(0, 10)}`,
+        ...lines,
+        `    Base ${eur(d.subtotal)}, impuestos ${eur(d.tax)}, total ${eur(d.total)}`,
+      ].join('\n') }
+    }
+    if (name === 'ver_borradores') {
+      const needle = String(args.cliente || '').toLowerCase()
+      const drafts = (await recentInvoiceList(12)).filter((d) => d.draft && (!needle || (d.contact_name || '').toLowerCase().includes(needle)))
+      if (!drafts.length) return { text: 'No hay borradores pendientes en Holded.' }
+      const parts = await Promise.all(drafts.slice(0, 10).map((d) => describe(String(d.id))))
+      return { text: `${drafts.length} borrador(es) en Holded:\n${parts.map((p) => p.text).join('\n')}\nTambién en ${PUBLIC_BASE}/facturas` }
+    }
+    const id = String(args.id || '').trim()
+    if (!id) return { text: 'Falta el id del borrador (sale de ver_borradores).', isError: true }
+    const { d, text } = await describe(id)
+    if (!d.draft) return { text: `Esa factura ya está aprobada: ${d.document_number}.`, isError: true }
+    if (args.confirmado !== true) {
+      return { text: `Este es el borrador que se aprobaría (al aprobar recibe número y queda emitida; no se puede deshacer):\n${text}\nSi Eric dice que sí, repite con confirmado=true.` }
+    }
+    await approveInvoice(id)
+    const after = await getInvoice(id)
+    return { text: `✓ Aprobada en Holded: ${after.document_number || '(número pendiente)'} para ${after.contact_name}, total ${eur(after.total)}. No se ha enviado al cliente. PDF en ${PUBLIC_BASE}/facturas` }
   }
 
   if (name === 'facturacion') {

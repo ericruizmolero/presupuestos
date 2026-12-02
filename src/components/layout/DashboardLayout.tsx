@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext'
 import { signOut } from '@/lib/auth'
 import { Faces } from '@/components/studio/StudioMarks'
 import { myName } from '@/components/studio/boardUtils'
-import { ChevronDown, FileText, Settings, LogOut, Plus, Palette, Clock, StickyNote, Crosshair, Plug, ClipboardList, ScanSearch, Calculator } from 'lucide-react'
+import { ChevronDown, FileText, Settings, LogOut, Plus, Palette, Clock, StickyNote, Crosshair, Plug, ClipboardList, ScanSearch, Calculator, Receipt } from 'lucide-react'
 import { getQuotes } from '@/lib/firestore/quotes'
 import { getUserCompanyId } from '@/lib/firestore/companies'
 
@@ -16,6 +16,7 @@ const navLinks: Array<{ href: string; label: string; icon: typeof FileText; chil
   { href: '/dashboard/cuestionarios', label: 'Cuestionarios', icon: ClipboardList },
   { href: '/dashboard/auditorias', label: 'Auditorías', icon: ScanSearch },
   { href: '/dashboard/horas', label: 'Horas', icon: Clock },
+  { href: '/facturas', label: 'Facturas', icon: Receipt },
   { href: '/dashboard/proyectos', label: 'Proyectos', icon: StickyNote },
   {
     href: '/dashboard/prospeccion', label: 'Prospección', icon: Crosshair,

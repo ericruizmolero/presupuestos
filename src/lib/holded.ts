@@ -223,3 +223,41 @@ export async function getContactInfo(id: string): Promise<{ name?: string; code?
   } catch {}
   return null
 }
+
+/** Facturas de los últimos N meses (borradores y aprobadas), las más recientes primero */
+export async function recentInvoiceList(months = 12): Promise<V2Doc[]> {
+  const now = new Date()
+  const from = new Date(now.getTime() - months * 31 * 86400000)
+  const docs = await listAll('invoices', { start_date: from.toISOString(), end_date: new Date(now.getTime() + 86400000).toISOString(), sort: '-date' }, true)
+  return docs.filter((d) => d.status !== 'cancelled').sort((a, b) => String(b.date).localeCompare(String(a.date)))
+}
+
+/**
+ * Aprueba un borrador: Holded le pone número y queda emitida (y registrada en Verifactu).
+ * IRREVERSIBLE: solo tras el OK explícito de Eric.
+ */
+export async function approveInvoice(id: string): Promise<V2Doc> {
+  const res = await fetch(`${BASE}/invoices/${id}/approve`, {
+    method: 'POST',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: '{}',
+    cache: 'no-store',
+  })
+  if (!res.ok) throw await apiError(res, 'aprobar factura')
+  const text = await res.text()
+  try { return JSON.parse(text) as V2Doc } catch { return {} }
+}
+
+/** PDF de una factura (borrador o aprobada). Holded puede devolverlo en binario o en base64 dentro de un JSON */
+export async function invoicePdf(id: string): Promise<Buffer> {
+  const res = await fetch(`${BASE}/invoices/${id}/pdf`, { headers: { ...authHeaders(), Accept: 'application/pdf, application/json' }, cache: 'no-store' })
+  if (!res.ok) throw await apiError(res, 'pdf de factura')
+  const ct = res.headers.get('content-type') || ''
+  if (ct.includes('json')) {
+    const j = (await res.json()) as Record<string, unknown>
+    const b64 = (j.data || j.pdf || j.content || j.file) as string | undefined
+    if (!b64) throw new Error('Holded no devolvió el PDF')
+    return Buffer.from(b64, 'base64')
+  }
+  return Buffer.from(await res.arrayBuffer())
+}
