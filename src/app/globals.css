@@ -265,3 +265,7 @@ input::-webkit-calendar-picker-indicator { display: none !important; }
   content: attr(data-placeholder); float: left; height: 0; pointer-events: none;
   color: color-mix(in srgb, var(--color-ink) 40%, transparent);
 }
+
+/* Enlaces dentro del contenido del presupuesto (web, email): que se vean y se puedan pulsar */
+.prose-quote a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); transition: text-decoration-color 150ms; }
+.prose-quote a:hover { text-decoration-color: currentColor; }
