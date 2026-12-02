@@ -30,6 +30,14 @@ async function authed(path: string) {
   return fetch(path, { headers: { Authorization: `Bearer ${token}` } })
 }
 
+/** "Factura F260061 Equity savvia.pdf" (borrador: "Borrador Equity savvia 2026-12-02.pdf") */
+function fileName(inv: Invoice): string {
+  // "Equity (Equity)" → "Equity": Holded repite el nombre entre paréntesis
+  const client = inv.client.replace(/\s*\(([^)]*)\)\s*$/, (m, inner) => (inv.client.startsWith(inner) ? '' : m)).trim()
+  const base = inv.number ? `Factura ${inv.number} ${client} savvia` : `Borrador ${client} savvia ${inv.date}`
+  return `${base.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim()}.pdf`
+}
+
 export default function FacturasPage() {
   return (
     <AuthGuard>
@@ -80,7 +88,7 @@ function Facturas() {
       else {
         const a = document.createElement('a')
         a.href = url
-        a.download = `${inv.number || `borrador-${inv.client}`}.pdf`.replace(/[^\w.\- ]+/g, '')
+        a.download = fileName(inv)
         a.click()
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
